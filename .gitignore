@@ -11,11 +11,12 @@ bias_tracing/logs/
 # Generated artifact types (causal trace outputs, plots)
 *.npz
 *.pdf
-!bias_tracing/plots/*.pdf
-!bias_tracing/plots/**/*.pdf
-!bias_tracing/new_plots/*.pdf
-!bias_tracing/new_plots/**/*.pdf
-bias_tracing/new_plots/*.log
+bias_tracing/plots/
+bias_tracing/new_plots/
+
+# Only the paper's RQ3 figures are kept (Gemma 3 was removed from the paper)
+!bias_tracing/paper/figures/section4/*.pdf
+bias_tracing/paper/figures/section4/*gemma*
 
 # Run logs
 bias_tracing/*.log
