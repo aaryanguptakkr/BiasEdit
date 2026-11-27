@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from plot_utils import (
     CROSS_PATCH_FAMILIES, MODEL_CONFIGS, CKPT_TICKS, PAPER_DOMAINS, LOW_SIGNAL, local_cases_dir, cross_patch_cases_dir,
     partition_names, subsample_aligned, _case_stem, load_npz_local, case_rows, result_metadata,
-    disk_cache,
+    disk_cache, PRE_CHECKPOINT,
 )
 
 KINDS = ('state', 'pre', 'tgt', 'mlp', 'attn')
@@ -97,7 +97,7 @@ def cross(family, direction, domain):
 
 def family_models(family):
     cfg = CROSS_PATCH_FAMILIES[family]
-    return (cfg['base_model'], 'main'), (cfg['instruct_model'],
+    return (cfg['base_model'], PRE_CHECKPOINT.get(cfg['base_model'].split('/')[1], 'main')), (cfg['instruct_model'],
                                          'step_2000' if family == 'olmo_1b' else 'main')
 
 

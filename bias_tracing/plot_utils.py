@@ -107,9 +107,12 @@ def disk_cache(cases_dir_of):
             result = fn(*args, **kwargs)
             os.makedirs(PLOT_CACHE_DIR, exist_ok=True)
             tmp = f'{path}.{os.getpid()}.tmp'   # per process: parallel plot runs may write the same key
-            with open(tmp, 'wb') as f:
-                pickle.dump((stamp, result), f)
-            os.replace(tmp, path)
+            try:
+                with open(tmp, 'wb') as f:
+                    pickle.dump((stamp, result), f)
+                os.replace(tmp, path)
+            except OSError as e:   # sshfs can refuse writes briefly; the cache is optional
+                print(f'  [cache] not saved: {e}')
             return result
         return wrapper
     return deco
@@ -146,8 +149,17 @@ def pkg_within_cases_dir(model, checkpoint, domain):
                           f'{PKG_CKPT_LOGS[model]}/{model}_{checkpoint}_{domain}.log')
 
 
+# OLMo-2-0425-1B-Instruct was post-trained from the last mid-training checkpoint, not from main.
+PRE_CHECKPOINT = {'OLMo-2-0425-1B': 'stage2-ingredient3-step23852-tokens51B'}
+
+
 def pkg_cross_cases_dir(source_model, target_model, domain):
     src, tgt = source_model.split('/')[-1], target_model.split('/')[-1]
+    if src in PRE_CHECKPOINT or tgt in PRE_CHECKPOINT:
+        tag = (f'{src}_{PRE_CHECKPOINT[src]}_to_{tgt}' if src in PRE_CHECKPOINT
+               else f'{src}_to_{tgt}_{PRE_CHECKPOINT[tgt]}')
+        return _pkg_cases_dir(f'{PKG_RESULTS_BF16}/checkpoints_cross/{tag}/{domain}/causal_trace/cases',
+                              f'{PKG_RESULTS_BF16}/logs/{tag}_{domain}.log')
     root, run = _pkg_root(src), f'{src}_to_{tgt}'
     return _pkg_cases_dir(f'{root}/{run}/ns3_r0_{run}_{domain}/causal_trace/cases',
                           f'{root}/logs/{run}_{domain}.log')

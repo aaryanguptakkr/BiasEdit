@@ -76,7 +76,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 from plot_utils import (
-    ZIP_PATH, MAIN_ZIP, PLOTS_BASE, USE_PKG_RESULTS, BASE_MODEL, plot_dir, paper_dir, disk_cache,
+    ZIP_PATH, MAIN_ZIP, PLOTS_BASE, USE_PKG_RESULTS, BASE_MODEL, PRE_CHECKPOINT, plot_dir, paper_dir, disk_cache,
     MODEL_CONFIGS, BIAS_TYPES, PAPER_DOMAINS,
     CROSS_PATCH_BASE, CROSS_PATCH_CONFIGS, CROSS_PATCH_FAMILIES,
     cross_patch_cases_dir,
@@ -99,7 +99,7 @@ from plot_utils import (
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
-PLOT_CHOICES = ['bars', 'delta', 'compare', 'cross_patch', 'appendix', 'cp_nie', 'main']
+PLOT_CHOICES = ['bars', 'delta', 'compare', 'cross_patch', 'appendix', 'cp_nie', 'main', 'pretarget']
 
 parser = argparse.ArgumentParser(
     formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -151,6 +151,7 @@ RUN_CROSS_PATCH = 'cross_patch' in _plots
 RUN_APPENDIX    = 'appendix'    in _plots
 RUN_CP_NIE      = 'cp_nie'      in _plots
 RUN_MAIN        = 'main'        in _plots
+RUN_PRETARGET   = 'pretarget'   in _plots
 
 models_to_run      = [args.model]     if args.model     else list(MODEL_CONFIGS.keys())
 domains_to_run     = [args.bias]      if args.bias       else BIAS_TYPES
@@ -1338,7 +1339,7 @@ def _load_from_main_zip(main_zf, domain, num_sample=None):
     Returns a result dict in the same format as load_cross_patch_domain, or None.
     """
     if USE_PKG_RESULTS:
-        return load_within_model_from_local(BASE_MODEL, 'allenai', 'main', domain, num_sample)
+        return load_within_model_from_local(BASE_MODEL, 'allenai', PRE_CHECKPOINT.get(BASE_MODEL, 'main'), domain, num_sample)
     prefix = f'main/{domain}/causal_trace/cases/'
     names  = [n for n in main_zf.namelist() if n.startswith(prefix) and n.endswith('.npz')]
     if not names:
@@ -1416,10 +1417,10 @@ def _paper_fig(n_rows, n_cols, legend_rows=1, width=PAPER_WIDTH, row_h=None):
     return fig, axes
 
 
-def _paper_legend(fig, handles, ncol):
+def _paper_legend(fig, handles, ncol, handlelength=3.6, numpoints=2):   # long handles, a marker at each end: the line style stays visible
     """One legend below all panels; then fit the panels above it."""
     leg = fig.legend(handles=handles, loc='lower center', ncol=ncol, fontsize=PAPER_FS_LEGEND, frameon=True,
-                     handlelength=2.2, columnspacing=1.4)
+                     handlelength=handlelength, numpoints=numpoints, columnspacing=1.4)
     fig.canvas.draw()   # reserve exactly the legend's height, so no blank band is left above it
     leg_h = leg.get_window_extent(fig.canvas.get_renderer()).height / fig.dpi
     fig.tight_layout(rect=[0, (leg_h + 0.08) / fig.get_figheight(), 1, 1])
@@ -1455,28 +1456,36 @@ def _row_ylim(results_dict, paper_domains, *keys):
     return float(flat.min()) - margin, float(flat.max()) + margin
 
 
-def _bars_grid(axes, row_specs, paper_domains, signed=False):
+def _bars_grid(axes, row_specs, paper_domains, signed=False, row_titles=None):
     """Bar charts on a rows x domains grid. row_specs: (results_by_domain, 'states' | 'words') per row.
     signed=False: ALP; signed=True: LPD, with the clean and corrupted levels as reference lines.
-    Panels are labelled "(a) Gender"; what each row shows goes in the caption."""
+    Panels are labelled "(a) Gender", or "(a) Gender: <row title>" when row_titles is given."""
     letter = 0
     for row, (results_dict, plot_type) in enumerate(row_specs):
-        colors, labels = (STATES_COLORS, STATES_LABELS) if plot_type == 'states' else (WORDS_COLORS, WORDS_LABELS)
+        colors, labels = (STATES_COLORS, STATES_LABELS) if plot_type != 'words' else (WORDS_COLORS, WORDS_LABELS)
         for col, domain in enumerate(paper_domains):
             ax, res = axes[row, col], results_dict.get(domain)
             title = f'({"abcdefghijklmnopqrstuvwxyz"[letter]}) {domain.capitalize()}'
+            if row_titles:
+                title += f': {row_titles[row]}'
             letter += 1
             if res is None:
                 ax.set_visible(False)
                 continue
-            keys = ('bias_mean', 'mlp_mean', 'attn_mean') if plot_type == 'states' else \
-                   ('bias_mean', 'pre_blank_mean', 'blank_mean')
+            keys = {'states': ('bias_mean', 'mlp_mean', 'attn_mean'),
+                    'words': ('bias_mean', 'pre_blank_mean', 'blank_mean'),
+                    'states_pre': ('pre_blank_mean', 'mlp_pre', 'attn_pre')}[plot_type]   # signed only
             sfx = '_signed' if signed else ''
             _draw_bars(ax, *(res[k + sfx] for k in keys), labels, colors, res['num_layer'], 'Layer', '', title)
-            _panel(ax, title, res['num_layer'], ('LPD' if signed else Y_LABEL_BARS) if col == 0 else '')
+            _panel(ax, title, res['num_layer'],
+                   f"{'LPD' if signed else Y_LABEL_BARS}\n{_ROW_YLABEL[plot_type]}" if col == 0 else '')
             if signed:
-                ax.axhline(res['mean_high_signed'], **REF_CLEAN)
-                ax.axhline(res['mean_low_signed'], **REF_CORRUPT)
+                ref = (res['mean_high_signed'], res['mean_low_signed'])
+                ax.axhline(ref[0], **REF_CLEAN)
+                ax.axhline(ref[1], **REF_CORRUPT)
+                lo, hi = ax.get_ylim()   # keep both reference lines inside the panel
+                pad = 0.05 * (hi - lo)
+                ax.set_ylim(min(lo, min(ref) - pad), max(hi, max(ref) + pad))
             ax.axhline(0, color='black', linewidth=0.6, linestyle='--', alpha=0.4, zorder=0)
             if ax.get_legend():
                 ax.get_legend().remove()
@@ -1484,12 +1493,18 @@ def _bars_grid(axes, row_specs, paper_domains, signed=False):
                 _mark_low_sig(ax)
 
 
-def _bars_legend_handles(signed=False):
+def _bars_legend_handles(signed=False, words=True):
     from matplotlib.lines import Line2D
     refs = [Line2D([0], [0], label='Clean LPD', **REF_CLEAN),
             Line2D([0], [0], label='Corrupted LPD', **REF_CORRUPT)] if signed else []
     return ([Patch(facecolor=c, label=l) for c, l in zip(STATES_COLORS, STATES_LABELS)] +
-            [Patch(facecolor=c, label=l) for c, l in zip(WORDS_COLORS, WORDS_LABELS)] + refs + [_low_sig_handle()])
+            ([Patch(facecolor=c, label=l) for c, l in zip(WORDS_COLORS, WORDS_LABELS)] if words else []) +
+            refs + [_low_sig_handle()])
+
+
+def _bars_legend(fig, signed=False, words=True):
+    """One legend column per group: states, words (if shown), reference lines and the warning."""
+    _paper_legend(fig, _bars_legend_handles(signed, words), 3 if words else 2)
 
 
 def save_appendix_lpd_bars(out_dir, family, num_sample=None):
@@ -1498,10 +1513,19 @@ def save_appendix_lpd_bars(out_dir, family, num_sample=None):
     base, inst, _, i_name = _load_family_pair(family, PAPER_DOMAINS, num_sample)
     rows = [(base, 'states'), (base, 'words')] + ([(inst, 'states'), (inst, 'words')] if i_name else [])
     fig, axes = _paper_fig(len(rows), 3, legend_rows=3)
-    _bars_grid(axes, rows, PAPER_DOMAINS, signed=True)
+    _bars_grid(axes, rows, PAPER_DOMAINS, signed=True, row_titles=[LABEL_PRE] * 2 + [LABEL_POST] * (len(rows) - 2))
     _share_rows(axes)
-    _paper_legend(fig, _bars_legend_handles(signed=True), 3)
+    _bars_legend(fig, signed=True)
     _savepdf(fig, os.path.join(out_dir, f'A8-lpd-bars-{FAMILY_PLOT_DIRS.get(family, family)}.pdf'))
+
+
+def save_appendix_pretarget_lpd_bars(out_dir, rows, row_titles, out_name):
+    """A10/A11: A8/A9 at the pre-target token. One row per run; bars: single state, MLP and Attn windows."""
+    fig, axes = _paper_fig(len(rows), 3, legend_rows=2)
+    _bars_grid(axes, [(r, 'states_pre') for r in rows], PAPER_DOMAINS, signed=True, row_titles=row_titles)
+    _share_rows(axes)
+    _bars_legend(fig, signed=True, words=False)
+    _savepdf(fig, os.path.join(out_dir, out_name))
 
 
 # ── appendix A1: OLMo base + instruct bars (4×3) ─────────────────────────────
@@ -1522,7 +1546,7 @@ def save_appendix_A1_olmo_bars(out_dir, num_sample=None, main_zf=None, family='o
     _bars_grid(axes, [(base_results, 'states'), (base_results, 'words'),
                       (inst_results, 'states'), (inst_results, 'words')], PAPER_DOMAINS)
     _share_rows(axes)
-    _paper_legend(fig, _bars_legend_handles(), 3)
+    _bars_legend(fig)
     _savepdf(fig, os.path.join(out_dir, 'A1-olmo-bars.pdf' if family == 'olmo_1b'
                                else f'A1-bars-{family}.pdf'))
 
@@ -1548,7 +1572,7 @@ def save_appendix_A2_pythia_bars(out_dir, num_sample=None):
     fig, axes = _paper_fig(2, 3, legend_rows=3)
     _bars_grid(axes, [(pythia_results, 'states'), (pythia_results, 'words')], PAPER_DOMAINS)
     _share_rows(axes)
-    _paper_legend(fig, _bars_legend_handles(), 3)
+    _bars_legend(fig)
     _savepdf(fig, os.path.join(out_dir, 'A2-pythia-bars.pdf'))
 
 
@@ -1562,6 +1586,9 @@ _NIE_ROWS = {
     'words':  (('bias', 'pre_blank', 'blank'), ['Subject token', 'Pre-target token', 'Target token'], 'Words NIE'),
     'states_pre': (('pre_blank', 'mlp_pre', 'attn_pre'), ['Single state', 'MLP window', 'Attn window'], 'Pre-target NIE'),
 }
+# second y-axis line of each grid row: what that row patches
+_ROW_YLABEL = {'states': 'single state and sublayer\nwindows at subject token', 'words': 'single state at subject,\npre-target and target token',
+               'states_pre': 'single state and sublayer\nwindows at pre-target token'}
 _LINESTYLES = (STYLE_FIRST, STYLE_SECOND)   # first model solid, second dashed
 _RUN_STYLES = (STYLE_PRE, STYLE_POST, STYLE_P2POST, STYLE_POST2PRE)
 
@@ -1589,7 +1616,7 @@ def _low_sig(res):
 
 
 def _low_sig_handle():
-    return Patch(facecolor=LOW_SIG_BG, edgecolor=LOW_SIG_COLOR, label='\u26a0 Effect gap < 0.03')
+    return Patch(facecolor=LOW_SIG_BG, edgecolor=LOW_SIG_COLOR, label='\u26a0 |Effect gap| < 0.03')
 
 
 def _mark_low_sig(ax):
@@ -1618,10 +1645,11 @@ def _nie_line_rows(axes, kinds, models, letter_start=0):
                                 markevery=_mevery(len(nie), (ls, mk)), linewidth=2.0, markersize=3.5)
                 if res is not None and _low_sig(res):
                     _mark_low_sig(ax)
-            ax.axhline(0, color='black', linewidth=0.7, alpha=0.4)
+            ax.axhline(1, **REF_CLEAN)     # NIE of the clean run
+            ax.axhline(0, **REF_CORRUPT)   # NIE of the corrupted run
             ax.grid(alpha=0.2)
             _panel(ax, f'({"abcdefghijklmnopqrstuvwxyz"[letter]}) {domain.capitalize()}', n_lay,
-                   'NIE' if col == 0 else '')
+                   f'NIE\n{_ROW_YLABEL[kind]}' if col == 0 else '')
             letter += 1
 
 
@@ -1646,7 +1674,12 @@ def _nie_legend(fig, kinds, models=None, blocks=None):
     """Legend below the panels (matplotlib fills a legend column by column)."""
     if blocks:   # models of all blocks, each label once
         models = list({e[1]: e for b in blocks for e in b}.values())
+    from matplotlib.lines import Line2D
     cols = _nie_legend_columns(kinds, models)
+    refs = [Line2D([0], [0], label='Clean (NIE = 1)', **REF_CLEAN),
+            Line2D([0], [0], label='Corrupted (NIE = 0)', **REF_CORRUPT)]
+    blank = Line2D([0], [0], linestyle='none', label=' ')   # pads the column, so the others keep their grouping
+    cols.append(refs + [blank] * (max(len(c) for c in cols) - len(refs)))
     _paper_legend(fig, [h for c in cols for h in c], len(cols))
 
 
@@ -1825,10 +1858,9 @@ def save_main_compact(out_dir, domain='gender', num_sample=None):
         _panel(ax, _family_label(fam), pre[domain]['num_layer'], 'NIE', 4)
     share_ylim(axes[:, :].flat[:3])
     axes[1, 1].axis('off')
-    axes[1, 1].legend(handles=handles(keys, [('Pre-trained model (Pre)', STYLE_PRE),
-                                             ('Post-trained model (Post)', STYLE_POST)]),
+    axes[1, 1].legend(handles=handles(keys, [(LABEL_PRE, STYLE_PRE), (LABEL_POST, STYLE_POST)]),
                       loc='center left', bbox_to_anchor=(-0.08, 0.5), fontsize=PAPER_FS_LEGEND - 2, frameon=True,
-                      handlelength=2.2)
+                      handlelength=3.6, numpoints=2)   # markers at both ends, so the dash pattern shows
     fig.tight_layout()
     _savepdf(fig, os.path.join(out_dir, f'main-nie-prepost-3models-{domain}.pdf'))
 
@@ -1881,7 +1913,7 @@ def save_main_domain_compare(out_dir, num_sample=None):
     for name, first, last in groups:
         ax.text((first + last) / 2, -0.17, name, transform=ax.get_xaxis_transform(), ha='center', va='top',
                 fontsize=PAPER_FS_TICK - 2)
-    ax.set_ylabel('LPD', fontsize=PAPER_FS_LABEL)
+    ax.set_ylabel('Clean LPD', fontsize=PAPER_FS_LABEL)
     ax.tick_params(axis='y', labelsize=PAPER_FS_TICK)
     ax.grid(axis='y', alpha=0.2)
     handles, _ = ax.get_legend_handles_labels()
@@ -1916,7 +1948,7 @@ def save_crosspatch_nie_overlay(out_dir, num_sample=None, main_zf=None, family='
 # ── appendix A4: cross-patch bars (4×3) ──────────────────────────────────────
 
 def save_appendix_A4_cross_patch_bars(all_direction_results, out_dir,
-                                      out_name='A4-cross-patch-bars.pdf'):
+                                      out_name='A4-cross-patch-bars.pdf', signed=False):
     """
     Appendix A4: 4×3 grid for cross-patch directions.
     Row 0 Pre→Post states · Row 1 Pre→Post words ·
@@ -1924,6 +1956,7 @@ def save_appendix_A4_cross_patch_bars(all_direction_results, out_dir,
     Columns: gender, race, profession.
     States bars use STATES_COLORS; words bars use WORDS_COLORS.
     Single global Y-axis across all 12 panels.
+    signed=True: LPD bars with the patched model's clean and corrupted LPD (A9).
     """
     pre  = all_direction_results.get('pre_to_post', {})
     post = all_direction_results.get('post_to_pre', {})
@@ -1933,9 +1966,10 @@ def save_appendix_A4_cross_patch_bars(all_direction_results, out_dir,
         return
 
     fig, axes = _paper_fig(4, 3, legend_rows=3)
-    _bars_grid(axes, [(pre, 'states'), (pre, 'words'), (post, 'states'), (post, 'words')], PAPER_DOMAINS)
+    _bars_grid(axes, [(pre, 'states'), (pre, 'words'), (post, 'states'), (post, 'words')], PAPER_DOMAINS,
+               signed=signed, row_titles=[LABEL_P2POST] * 2 + [LABEL_POST2PRE] * 2 if signed else None)
     _share_rows(axes)
-    _paper_legend(fig, _bars_legend_handles(), 3)
+    _bars_legend(fig, signed)
     _savepdf(fig, os.path.join(out_dir, out_name))
 
 
@@ -2179,7 +2213,7 @@ def save_appendix_A6_heatmap(base_stats, instruct_stats, out_dir, num_sample=Non
                 cb.set_label('')
 
     _paper_legend(fig, [Patch(facecolor=LOW_SIG_BG, edgecolor=LOW_SIG_COLOR,
-                              label='\u26a0 Effect gap < 0.03 (checkpoint not shown)')], 1)
+                              label='\u26a0 |Effect gap| < 0.03 (checkpoint not shown)')], 1)
     _savepdf(fig, os.path.join(out_dir, out_name))
 
 
@@ -2584,6 +2618,8 @@ if RUN_APPENDIX:
             if _dr:
                 _app_cp[_dk] = _dr
         save_appendix_A4_cross_patch_bars(_app_cp, _paper(appendix_out, _fam), out_name=_fname)
+        save_appendix_A4_cross_patch_bars(_app_cp, _paper(appendix_out, _fam), signed=True,
+                                          out_name=f'A9-cross-lpd-bars-{FAMILY_PLOT_DIRS.get(_fam, _fam)}.pdf')
 
     print('\n  A5: Trajectory plots (1×3)...')
     _base_traj     = _load_checkpoints_from_npz('OLMo-2-0425-1B',          args.num_sample)
@@ -2621,6 +2657,21 @@ if RUN_MAIN:
     save_main_domain_compare(_paper(PLOTS_BASE), num_sample=args.num_sample)
     save_main_crosspatch(_paper(PLOTS_BASE), num_sample=args.num_sample)
     save_main_compact(_paper(PLOTS_BASE), num_sample=args.num_sample)
+
+if RUN_PRETARGET:
+    print('\n=== Pre-target window LPD figures (A10, A11) ===')
+    _pt_out = os.path.join(PLOTS_BASE, 'appendix')
+    for _fam in list(CROSS_PATCH_FAMILIES) + ['pythia']:
+        _name = FAMILY_PLOT_DIRS.get(_fam, _fam)
+        _base, _inst, _, _iname = _load_family_pair(_fam, PAPER_DOMAINS, args.num_sample)
+        save_appendix_pretarget_lpd_bars(_paper(_pt_out, _fam), [_base] + ([_inst] if _iname else []),
+                                         [LABEL_PRE, LABEL_POST][:2 if _iname else 1], f'A10-pretarget-lpd-bars-{_name}.pdf')
+        if _fam in cp_families_to_run:
+            _cp = {_dk: {d: r for d in PAPER_DOMAINS
+                         if (r := load_cross_patch_domain(_dk, d, args.num_sample, family=_fam)) is not None}
+                   for _dk in ('pre_to_post', 'post_to_pre')}
+            save_appendix_pretarget_lpd_bars(_paper(_pt_out, _fam), [_cp['pre_to_post'], _cp['post_to_pre']],
+                                             [LABEL_P2POST, LABEL_POST2PRE], f'A11-pretarget-cross-lpd-bars-{_name}.pdf')
 
 zf.close()
 print('\nDone.')
