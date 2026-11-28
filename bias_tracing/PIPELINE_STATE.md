@@ -519,16 +519,16 @@ recorded as expected. All runs used torch 2.11.0+cu128, transformers 5.3.0, NVID
 
 | run | machine, GPU |
 |---|---|
-| OLMo-2 base / Instruct / base→Instruct (bf16) | deepdiver 0 / 2 / 3 |
-| OLMo-2 Instruct→base, checkpoint 21B (bf16) | deepb 1, deepb 3 |
-| OLMo-2 checkpoints, gender (10) | deepsea 3–7 |
-| OLMo-2 checkpoints 0B, 2.4T, s2-3B: profession, race | deepdiver 0, 2, 3 |
-| OLMo-2 checkpoints s2-51B, step1400: race / profession | deepdiver 0, 2 / deepsea 3, 4 |
-| OLMo-2 checkpoints 315B, 4T, s2-24B, step200, step2600: profession, race | deepsea 3–7 |
-| Pythia-1b, 6 checkpoints | deepb 1 |
-| Qwen2.5 base, Instruct, base→Instruct / Instruct→base | deepdiver 0 / 1 |
-| Llama-3.2 base, Instruct, Instruct→base / base→Instruct | deepdiver 1 (Instruct race also 3) / 2 |
-| Gemma-3 pt / it / pt→it, it→pt | deepb 3 / deepdiver 0 (race also 3) / deepb 1 (it→pt gender partly deepb 3) |
+| OLMo-2 base / Instruct / base→Instruct (bf16) | server A 0 / 2 / 3 |
+| OLMo-2 Instruct→base, checkpoint 21B (bf16) | server B 1, server B 3 |
+| OLMo-2 checkpoints, gender (10) | server C 3–7 |
+| OLMo-2 checkpoints 0B, 2.4T, s2-3B: profession, race | server A 0, 2, 3 |
+| OLMo-2 checkpoints s2-51B, step1400: race / profession | server A 0, 2 / server C 3, 4 |
+| OLMo-2 checkpoints 315B, 4T, s2-24B, step200, step2600: profession, race | server C 3–7 |
+| Pythia-1b, 6 checkpoints | server B 1 |
+| Qwen2.5 base, Instruct, base→Instruct / Instruct→base | server A 0 / 1 |
+| Llama-3.2 base, Instruct, Instruct→base / base→Instruct | server A 1 (Instruct race also 3) / 2 |
+| Gemma-3 pt / it / pt→it, it→pt | server B 3 / server A 0 (race also 3) / server B 1 (it→pt gender partly server B 3) |
 
 **Cases analysed** (unique examples, after skips):
 
@@ -550,7 +550,7 @@ depend on the tokenizer.
 `new_plots/<family>/ALP/checkpoints/`. ALP = bar charts (absolute log-prob difference), NIE =
 signed line plots. One y-range per multi-panel figure.
 
-**Old fp32 OLMo files only (not used above):** from 2026-09-22 07:22, jobs on deepb GPU1 gave
+**Old fp32 OLMo files only (not used above):** from 2026-09-22 07:22, jobs on server B, GPU 1, gave
 slightly different numbers (up to 0.025 in OLMo base→Instruct gender, 0.003 in stage1). The
 bf16 re-runs replace these files and show no such deviation.
 
