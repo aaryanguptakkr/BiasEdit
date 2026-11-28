@@ -1,7 +1,7 @@
 """If anti and stereo have different token counts, does the SHARED PREFIX still cancel
 in ALP = mean_t logP(stereo) - mean_t logP(anti)?  (With equal n it cancels exactly.)"""
-import sys, torch
-sys.path.insert(0, "/deepfreeze/aag026/Aaryan2/BiasEdit/bias_tracing")
+import os, sys, torch
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # bias_tracing/
 from transformers import AutoTokenizer, AutoModelForCausalLM
 
 NAME = "allenai/OLMo-2-0425-1B"

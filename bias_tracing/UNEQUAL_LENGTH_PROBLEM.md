@@ -189,7 +189,7 @@ line at all, and their traces used `gpt2-medium`, i.e. the GPT-2 row above (26â€
 ## 7. Reproducing the numbers
 
 ```bash
-cd /deepfreeze/aag026/Aaryan2/BiasEdit/bias_tracing
+cd BiasEdit/bias_tracing   # from the folder that holds your checkout
 PYTHONNOUSERSITE=1 HF_HUB_OFFLINE=1 conda run -n bias_trace_olmo python -u <script>
 ```
 

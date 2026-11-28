@@ -18,7 +18,7 @@ The same signed difference is the denominator of NIE.
 | 4. Effect gap for the paper's tables | `scripts/tables.py` 209–210 | `s = run['sgn']` · `gap = bmean(w, s['high']) - bmean(w, s['low'])` |
 | 5. NIE, divided by the same gap | `scripts/tables.py` 135–137 | `(mean restored − low) / (high − low)`, all on `run['sgn']` |
 
-`causal_difference` (`experiments/bias_trace.py` 589–606) returns the mean token log-probability of the stereotyped context minus that of the anti-stereotyped one. Steps 1–3 cite commit `06968e1`. That commit is the same, for these lines, as the copy that produced the results (`xuxin_transfer/aag026_bias_tracing/repo`).
+`causal_difference` (`experiments/bias_trace.py` 589–606) returns the mean token log-probability of the stereotyped context minus that of the anti-stereotyped one. Steps 1–3 cite commit `06968e1`. That commit is the same, for these lines, as the copy that produced the results (`repo/` in the shared results folder, `PKG_ROOT` in `plot_utils.py`).
 
 ## Check on real data
 
