@@ -12,7 +12,7 @@ new models get additive branches; every convention follows established practice.
 
 | Model | Convention | Mechanism |
 |---|---|---|
-| Qwen2.5-1.5B (+Instruct) | **no token prepended** | tokenizer adds nothing; code prepend-gate intentionally not extended |
+| Qwen2.5-1.5B (+Instruct) | manual prepend (`<\|endoftext\|>`, as OLMo) | tokenizer adds nothing; `start_marker()` in `dsets/stereoset.py` prepends `<\|endoftext\|>` for base and Instruct (changed 2026-11, see below) |
 | Llama-3.2-1B (+Instruct) | BOS at position 0 | tokenizer auto-adds `<\|begin_of_text\|>` |
 | gemma-3-1b-pt / -it | BOS at position 0 (required) | tokenizer auto-adds `<bos>` |
 | (existing) OLMo | manual prepend | unchanged |
@@ -28,6 +28,11 @@ Evidence:
 - lm-evaluation-harness hardcodes `add_bos_token=True` for Gemma (BOS is required for Gemma).
 - ROME/MEMIT themselves implement no BOS logic — they inherit the HF tokenizer default,
   which is exactly what we do for the new families.
+- **Change (2026-11):** without a start token, Qwen2.5's subject is often the very first token
+  (the first word in most race contexts), so the corruption also hit position 0, which the other
+  families never corrupt. Qwen2.5 was therefore rerun with `<|endoftext|>` prepended, and these
+  runs are the ones in the paper. The marker is fixed to `<|endoftext|>` for both models because
+  the Instruct tokenizer's EOS is `<|im_end|>`.
 
 Safety of the no-BOS path for Qwen: `causal_difference` shifts targets
 (`pred[:, :-1]` vs `targ[:, 1:]`). A BLANK beginning at position 0 therefore has no

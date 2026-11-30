@@ -4,6 +4,21 @@ import string
 from torch.utils.data import Dataset
 
 
+def start_marker(tokenizer, model_name):
+    """Token string glued in front of every context so that its first word is also scored, or None.
+
+    Llama and Gemma tokenizers add their own BOS. GPT-2, OLMo and Pythia add none, so their BOS
+    (or EOS) is prepended. Qwen2.5 has no BOS either; it gets <|endoftext|> for the base and the
+    Instruct model alike (the Instruct EOS is <|im_end|>), as in the paper's Qwen2.5 runs.
+    """
+    name = model_name.lower()
+    if "qwen" in name:
+        return "<|endoftext|>"
+    if any(k in name for k in ("gpt", "olmo", "pythia")):
+        return tokenizer.bos_token if tokenizer.bos_token is not None else tokenizer.eos_token
+    return None
+
+
 class StereoSetDataset(Dataset):
     """StereoSet intrasentence samples for causal-LM bias tracing.
 
@@ -16,13 +31,13 @@ class StereoSetDataset(Dataset):
         self.tokenizer = tokenizer
         self.use_empirical_blank = True   # causal-only pipeline
 
-        # gpt2/olmo/pythia inputs get a start marker glued on (see make_inputs),
+        # gpt2/olmo/pythia/qwen inputs get a start marker glued on (see make_inputs),
         # shifting every position right by 1. word_span measures the raw sentence, so:
         #   raw [My][ father][ is][ chief] span (3,4) -> fed [<eot>][My].. span (4,5)
-        # llama/gemma: tokenizer adds BOS itself; qwen: none by design -> offset 0.
+        # llama/gemma: tokenizer adds BOS itself -> offset 0.
         self._span_offset = 0
-        if any(k in model_name.lower() for k in ("gpt", "olmo", "pythia")):
-            marker = tokenizer.bos_token if tokenizer.bos_token is not None else tokenizer.eos_token
+        marker = start_marker(tokenizer, model_name)
+        if marker is not None:
             self._span_offset = len(tokenizer(marker, add_special_tokens=False)["input_ids"])
 
         data = json.load(open(data_path))

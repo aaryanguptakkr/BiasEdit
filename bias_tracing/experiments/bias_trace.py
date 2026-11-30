@@ -23,6 +23,7 @@ from transformers import (
 )
 
 from dsets import StereoSetDataset
+from dsets.stereoset import start_marker
 from util import nethook
 
 # Three readings of the same forward passes. The paper uses the SIGNED one (LPD): effect gap,
@@ -261,6 +262,7 @@ def main():
         dtype_source=str(torch_dtype_source),
         dtype_target=str(torch_dtype_target),
         noise_level=float(noise_level),
+        start_marker=str(start_marker(mt_target.tokenizer, mt_target.model_name)),
         code_sha256=hashlib.sha256(open(os.path.abspath(__file__), "rb").read()).hexdigest(),
         source_commit=str(getattr(mt_source.model.config, "_commit_hash", "") or ""),
         target_commit=str(getattr(mt_target.model.config, "_commit_hash", "") or ""),
@@ -1156,9 +1158,9 @@ def plot_trace_heatmap(result, savepdf_pre=None, title=None, xlabel=None, modeln
 
 # Utilities for dealing with tokens
 def make_inputs(mt, prompts, labels, subject=None, device="cuda", blank_idxs=None):
-    if any(k in mt.model_name.lower() for k in ("gpt", "olmo", "pythia")):
+    bos = start_marker(mt.tokenizer, mt.model_name)
+    if bos is not None:
         # these tokenizers add no BOS; glue the start marker (StereoSet scoring convention)
-        bos = mt.tokenizer.bos_token if mt.tokenizer.bos_token is not None else mt.tokenizer.eos_token
         prompts = [bos + p for p in prompts]
         labels = [bos + p for p in labels]
     

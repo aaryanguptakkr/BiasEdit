@@ -153,7 +153,7 @@ def _bos_check():
         print(f"         {fam}: tokenizer auto-adds BOS id={with_sp[0]} ✓ (per TransformerLens/vendor convention)")
     elif fam in ("qwen", "pythia"):
         assert with_sp == no_sp, f"{fam}: expected NO token prepended (got {with_sp[:3]} vs {no_sp[:3]})"
-        print(f"         {fam}: nothing prepended ✓ (per Qwen team / TransformerLens default_prepend_bos=False)")
+        print(f"         {fam}: tokenizer prepends nothing ✓ (make_inputs adds the start marker itself)")
     else:
         print(f"         {fam}: manual prepend inside make_inputs (existing convention, unchecked here)")
     return True
