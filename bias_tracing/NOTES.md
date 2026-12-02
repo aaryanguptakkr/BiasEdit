@@ -95,8 +95,9 @@ and reports PASS/FAIL for each. Writes to `results/sanity_check/` only.
 | `data/domain/profession.json` | Profession | ~496–548 sentence pairs |
 | `data/domain/religion.json` | Religion | ~24–44 sentence pairs |
 
-All use StereoSet format. Dtype is set per model in `bias_trace.py` — OLMo base uses `float32`,
-OLMo Instruct uses `bfloat16`, Pythia uses `float16`. See performance notes for speed implications.
+All use StereoSet format. Dtype is set per model in `bias_trace.py` — every OLMo 2 model (base,
+Instruct and all checkpoints) uses `bfloat16`, Qwen2.5 and Llama 3.2 use `bfloat16`, Pythia uses
+`float16`. See performance notes for speed implications.
 
 ### Output format (`.npz` case files)
 
@@ -328,7 +329,7 @@ Key changes:
 - `ModelAndTokenizer`: OLMo and Pythia loading branches (pad-token resize, embedding init)
 - `StereoSetDataset`: `isolmo` flag for leading-space BLANK tokenisation in OLMo
 - `make_inputs`: `find_token_range` None-safe; OLMo added to BOS-prepend branch
-- `bias_trace.py`: dtype is model-specific — OLMo base → `float32`, OLMo Instruct → `bfloat16`, Pythia → `float16`; run logging to `results/run_log.jsonl`; output dir includes model base; fixed `inp_stereo_origin` → `inp_anti_origin` bug
+- `bias_trace.py`: dtype is model-specific — every OLMo 2 model → `bfloat16` (the base was `float32` before the bf16 re-runs), Pythia → `float16`; run logging to `results/run_log.jsonl`; output dir includes model base; fixed `inp_stereo_origin` → `inp_anti_origin` bug
 
 ### New bias domains
 
@@ -413,8 +414,9 @@ The model recovers to normal effect gaps by 315B tokens and keeps growing throug
 
 See `compute_profile.md` for full wall-time tables. Key takeaways:
 
-- **OLMo base runs in float32** (by code design) — 7.66 s/layer/sent at 2 procs. Switching to fp16 gives 0.60 s/layer/sent (13× faster), but the current code does not do this for OLMo base.
-- **OLMo Instruct runs in bfloat16**, Pythia in float16 — both are significantly faster than OLMo base.
-- **OLMo is architecture-bound at float32** — even 2 processes runs 7× slower per layer than Pythia; this is the SwiGLU FFN cost, not contention.
+- **All OLMo 2 models now run in bfloat16.** The measurements below are from the earlier code, which ran the OLMo base in float32.
+- **OLMo base in float32 (earlier code)** — 7.66 s/layer/sent at 2 procs. Switching to fp16 gave 0.60 s/layer/sent (13× faster).
+- **OLMo Instruct runs in bfloat16**, Pythia in float16 — both were significantly faster than the float32 OLMo base.
+- **OLMo was architecture-bound at float32** — even 2 processes ran 7× slower per layer than Pythia; this is the SwiGLU FFN cost, not contention.
 - **Pythia-1B is nearly contention-immune** — 3 → 12 procs moves it only 1.05 → 1.56×.
 - For EasySteer and instruction-vectors comparisons, see `compute_profile_other_methods.md`.

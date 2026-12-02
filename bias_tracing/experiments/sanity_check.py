@@ -68,7 +68,7 @@ def sanity_dtype(name):
     import torch
     n = name.lower()
     if "olmo" in n:
-        return torch.bfloat16 if "instruct" in n else torch.float32
+        return torch.bfloat16
     if "pythia" in n:
         return torch.float16
     if any(k in n for k in ("qwen", "llama-3", "gemma")):

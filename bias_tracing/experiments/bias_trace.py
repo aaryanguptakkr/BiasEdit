@@ -193,10 +193,11 @@ def main():
     def get_dtype(model_name):
         # Use corresponding model config from huggingface config
         if 'olmo' in model_name.lower():
-            if 'instruct' in model_name.lower():
-                torch_dtype = torch.bfloat16
-            else:
-                torch_dtype = torch.float32
+            # One precision for every OLMo 2 model, base and Instruct alike, although the base
+            # config says float32: otherwise precision would differ exactly between Pre and Post,
+            # and cross-model patching would convert activations between float32 and bfloat16.
+            # All OLMo 2 results in the paper were traced this way (results_bf16/).
+            torch_dtype = torch.bfloat16
         elif 'pythia' in model_name.lower():
             torch_dtype = torch.float16
         elif any(k in model_name.lower() for k in ("qwen", "llama-3", "gemma")):
